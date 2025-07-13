@@ -1,11 +1,14 @@
 {
   "dxt_version": "0.1",
   "name": "x-twitter-mcp",
+  "display_name": "X / Twitter",
   "version": "1.0.1",
   "description": "Enhanced MCP server for Twitter/X with OAuth 2.0 support, v2 API media uploads, and comprehensive rate limiting",
+  "long_description": "An enhanced server for X (formerly Twitter) that supports both OAuth 1.0a and 2.0 authentication, intelligently routing requests through X's v1.1 and v2 APIs for optimal compatibility.\n\nFeatures include posting tweets with media attachments, searching tweets with customizable parameters, and deleting tweets programmatically. The   server includes built-in rate limiting for API protection, comprehensive error handling, automatic v1.1 fallbacks for reliability, and full support for modern v2 media uploads.",
   "author": {
     "name": "Mariano Belinky",
-    "email": "mbelinky@gmail.com"
+    "email": "mbelinky@gmail.com",
+    "url": "https://github.com/mbelinky/x-mcp-server"
   },
   "server": {
     "type": "node",
