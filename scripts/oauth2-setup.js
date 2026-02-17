@@ -14,7 +14,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, '../.env') });
 
 // Configuration
-const PORT = 3000;
+const DEFAULT_CALLBACK_PORT = 3000;
+const rawCallbackPort = process.env.OAUTH2_CALLBACK_PORT;
+const parsedCallbackPort = rawCallbackPort ? Number.parseInt(rawCallbackPort, 10) : DEFAULT_CALLBACK_PORT;
+const isValidCallbackPort = Number.isInteger(parsedCallbackPort) && parsedCallbackPort > 0 && parsedCallbackPort <= 65535;
+const PORT = isValidCallbackPort ? parsedCallbackPort : DEFAULT_CALLBACK_PORT;
 const REDIRECT_URI = `http://localhost:${PORT}/callback`;
 const AUTH_URL = 'https://twitter.com/i/oauth2/authorize';
 const TOKEN_URL = 'https://api.twitter.com/2/oauth2/token';
@@ -119,6 +123,10 @@ async function main() {
   console.log('Twitter OAuth 2.0 Setup');
   console.log('======================\n');
 
+  if (rawCallbackPort && !isValidCallbackPort) {
+    console.warn(`Warning: Invalid OAUTH2_CALLBACK_PORT="${rawCallbackPort}". Falling back to ${DEFAULT_CALLBACK_PORT}.`);
+  }
+
   // Check for required credentials
   const clientId = process.env.OAUTH2_CLIENT_ID;
   const clientSecret = process.env.OAUTH2_CLIENT_SECRET;
@@ -130,6 +138,7 @@ async function main() {
 
   console.log('Client ID:', clientId);
   console.log('Client Secret:', '***' + clientSecret.slice(-4));
+  console.log('Callback Port:', PORT);
   console.log('Redirect URI:', REDIRECT_URI);
   console.log('Scopes:', SCOPES.split(' ').join(', '));
   console.log();

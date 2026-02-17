@@ -2,12 +2,13 @@ import { TwitterApi } from 'twitter-api-v2';
 import { Config, XError, Tweet, XUser, PostedTweet, MediaItem, TweetOptions, XApiResponse, MAX_BASE64_SIZE, MAX_MEDIA_FILE_SIZE, DEBUG } from './types.js';
 import { createXClient } from './auth/factory.js';
 import { V2MediaUploader } from './media/v2-upload.js';
+import { OAuth2Handler } from './auth/oauth2-handler.js';
 import { promises as fs } from 'fs';
 
 export class XClient {
   private client: TwitterApi;
   private config: Config;
-  private v2MediaUploader: V2MediaUploader | null = null;
+  private oauth2Handler: OAuth2Handler | null = null;
   private rateLimitMap = new Map<string, number>();
   private dailyLimits = new Map<string, { count: number; resetAt: Date }>();
   
@@ -30,10 +31,9 @@ export class XClient {
   constructor(config: Config) {
     this.config = config;
     this.client = createXClient(config);
-    
-    // Initialize v2 media uploader for OAuth 2.0
-    if (config.authType === 'oauth2' && config.oauth2AccessToken) {
-      this.v2MediaUploader = new V2MediaUploader(config.oauth2AccessToken);
+
+    if (config.authType === 'oauth2') {
+      this.oauth2Handler = new OAuth2Handler(config);
     }
     
     if (DEBUG) {
@@ -57,7 +57,7 @@ export class XClient {
         tweetOptions.reply = { in_reply_to_tweet_id: replyToTweetId };
       }
 
-      const response: XApiResponse = await this.client.v2.tweet(tweetOptions);
+      const response: XApiResponse = await this.executeWithAuthRetry((client) => client.v2.tweet(tweetOptions));
       
       if (DEBUG) {
         console.error(`Tweet posted successfully with ID: ${response.data.id}${replyToTweetId ? ` (reply to ${replyToTweetId})` : ''}`);
@@ -99,11 +99,24 @@ export class XClient {
       await this.checkRateLimit(endpoint);
 
       // Use v2 media upload for OAuth 2.0
-      if (this.config.authType === 'oauth2' && this.v2MediaUploader) {
+      if (this.config.authType === 'oauth2' && this.oauth2Handler) {
         if (DEBUG) {
           console.error('Using v2 media upload endpoint for OAuth 2.0');
         }
-        const mediaId = await this.v2MediaUploader.uploadMedia(buffer, mimeType);
+
+        // Ensure token is fresh before upload
+        await this.getApiClient();
+        const accessToken = this.oauth2Handler.getAccessToken();
+        if (!accessToken) {
+          throw new XError(
+            'OAuth 2.0 access token is missing after refresh attempt.',
+            'oauth2_token_missing',
+            401
+          );
+        }
+
+        const uploader = new V2MediaUploader(accessToken);
+        const mediaId = await uploader.uploadMedia(buffer, mimeType);
         if (DEBUG) {
           console.error(`Media uploaded successfully with ID: ${mediaId}`);
         }
@@ -111,7 +124,8 @@ export class XClient {
       }
 
       // Use v1 media upload endpoint for OAuth 1.0a
-      const media = await this.client.v1.uploadMedia(buffer, {
+      const client = await this.getApiClient();
+      const media = await client.v1.uploadMedia(buffer, {
         mimeType,
         target: 'tweet'
       });
@@ -234,7 +248,7 @@ export class XClient {
         tweetOptions.reply = { in_reply_to_tweet_id: replyToTweetId };
       }
       
-      const response: XApiResponse = await this.client.v2.tweet(tweetOptions);
+      const response: XApiResponse = await this.executeWithAuthRetry((client) => client.v2.tweet(tweetOptions));
       
       if (DEBUG) {
         console.error(`Tweet posted successfully with ID: ${response.data.id}${replyToTweetId ? ` (reply to ${replyToTweetId})` : ''}${mediaItems?.length ? ` with ${mediaItems.length} media item(s)` : ''}`);
@@ -254,12 +268,12 @@ export class XClient {
       const endpoint = 'tweets/search';
       await this.checkRateLimit(endpoint);
 
-      const response = await this.client.v2.search(query, {
+      const response = await this.executeWithAuthRetry((client) => client.v2.search(query, {
         max_results: count,
         expansions: ['author_id'],
         'tweet.fields': ['public_metrics', 'created_at'],
         'user.fields': ['username', 'name', 'verified']
-      });
+      }));
 
       if (DEBUG) {
         console.error(`Fetched ${response.tweets.length} tweets for query: "${query}"`);
@@ -301,11 +315,11 @@ export class XClient {
       const endpoint = 'tweets/lookup';
       await this.checkRateLimit(endpoint);
 
-      const response = await this.client.v2.singleTweet(tweetId, {
+      const response = await this.executeWithAuthRetry((client) => client.v2.singleTweet(tweetId, {
         'tweet.fields': ['public_metrics', 'created_at', 'author_id'],
         expansions: ['author_id'],
         'user.fields': ['username']
-      });
+      }));
 
       if (DEBUG) {
         console.error(`Retrieved tweet with ID: ${tweetId}`);
@@ -338,7 +352,7 @@ export class XClient {
 
       try {
         // Try v2 endpoint first
-        const response = await this.client.v2.deleteTweet(tweetId);
+        const response = await this.executeWithAuthRetry((client) => client.v2.deleteTweet(tweetId));
 
         if (DEBUG) {
           console.error(`Tweet deleted with ID: ${tweetId}`);
@@ -435,6 +449,39 @@ export class XClient {
     }
     
     this.rateLimitMap.set(endpoint, Date.now());
+  }
+
+  private async getApiClient(): Promise<TwitterApi> {
+    if (this.config.authType === 'oauth2' && this.oauth2Handler) {
+      return this.oauth2Handler.getClient();
+    }
+    return this.client;
+  }
+
+  private async executeWithAuthRetry<T>(operation: (client: TwitterApi) => Promise<T>): Promise<T> {
+    const client = await this.getApiClient();
+
+    try {
+      return await operation(client);
+    } catch (error) {
+      if (this.config.authType === 'oauth2' && this.oauth2Handler && this.isUnauthorizedError(error)) {
+        if (DEBUG) {
+          console.error('Received 401. Attempting OAuth 2.0 token refresh and retry...');
+        }
+        await this.oauth2Handler.refreshNow();
+        const refreshedClient = await this.oauth2Handler.getClient();
+        return await operation(refreshedClient);
+      }
+      throw error;
+    }
+  }
+
+  private isUnauthorizedError(error: unknown): boolean {
+    const apiError = error as any;
+    return apiError?.code === 401
+      || apiError?.status === 401
+      || apiError?.data?.status === 401
+      || (typeof apiError?.message === 'string' && apiError.message.includes('401'));
   }
 
   private handleApiError(error: unknown): never {

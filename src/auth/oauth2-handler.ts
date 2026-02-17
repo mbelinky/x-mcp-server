@@ -41,6 +41,20 @@ export class OAuth2Handler {
   }
 
   /**
+   * Force an immediate token refresh.
+   */
+  async refreshNow(): Promise<void> {
+    await this.refreshAccessToken();
+  }
+
+  /**
+   * Return the latest in-memory access token.
+   */
+  getAccessToken(): string | undefined {
+    return this.config.oauth2AccessToken;
+  }
+
+  /**
    * Check if the token needs to be refreshed
    */
   private shouldRefreshToken(): boolean {
@@ -107,6 +121,8 @@ export class OAuth2Handler {
       
       // Update .env file with new tokens
       await this.updateEnvFile(tokens);
+      // Keep mcporter's fixed env in sync when x-mcp-stdio is configured there
+      await this.updateMcporterConfig(tokens);
       
       if (process.env.DEBUG === 'true') {
         console.error('OAuth 2.0 token refreshed successfully');
@@ -120,7 +136,8 @@ export class OAuth2Handler {
    * Update the .env file with new tokens
    */
   private async updateEnvFile(tokens: any): Promise<void> {
-    const envPath = path.join(__dirname, '../../../.env');
+    // build/auth/oauth2-handler.js -> ../../.env resolves to project root .env
+    const envPath = path.join(__dirname, '../../.env');
     
     try {
       let envContent = await fs.readFile(envPath, 'utf-8');
@@ -146,6 +163,43 @@ export class OAuth2Handler {
       await fs.writeFile(envPath, envContent.trim() + '\n');
     } catch (error) {
       console.error('Warning: Could not update .env file with refreshed tokens:', error);
+    }
+  }
+
+  /**
+   * Update ~/.mcporter/mcporter.json for x-mcp-stdio if present.
+   * This keeps fixed env-based mcporter configs from drifting after refresh.
+   */
+  private async updateMcporterConfig(tokens: any): Promise<void> {
+    const home = process.env.HOME;
+    if (!home) {
+      return;
+    }
+
+    const mcporterPath = path.join(home, '.mcporter', 'mcporter.json');
+
+    try {
+      const raw = await fs.readFile(mcporterPath, 'utf-8');
+      const parsed = JSON.parse(raw);
+      const server = parsed?.mcpServers?.['x-mcp-stdio'];
+      if (!server || typeof server !== 'object') {
+        return;
+      }
+
+      const currentEnv = (server.env && typeof server.env === 'object') ? server.env : {};
+      server.env = {
+        ...currentEnv,
+        AUTH_TYPE: 'oauth2',
+        OAUTH2_CLIENT_ID: this.config.oauth2ClientId,
+        OAUTH2_CLIENT_SECRET: this.config.oauth2ClientSecret,
+        OAUTH2_ACCESS_TOKEN: tokens.access_token,
+        OAUTH2_REFRESH_TOKEN: tokens.refresh_token || this.config.oauth2RefreshToken,
+        OAUTH2_TOKEN_EXPIRES_AT: this.tokenExpiresAt?.toISOString() || this.config.oauth2TokenExpiresAt
+      };
+
+      await fs.writeFile(mcporterPath, JSON.stringify(parsed, null, 2) + '\n');
+    } catch (error) {
+      console.error('Warning: Could not update mcporter config with refreshed tokens:', error);
     }
   }
 }

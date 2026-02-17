@@ -44,7 +44,11 @@ export class V2MediaUploader {
 
       if (!response.ok) {
         const errorText = await response.text();
-        throw new Error(`Upload failed: ${errorText}`);
+        throw new XError(
+          `V2 media upload failed: ${errorText}`,
+          'media_upload_failed',
+          response.status
+        );
       }
 
       const result = await response.json();
@@ -57,6 +61,9 @@ export class V2MediaUploader {
       // Fallback for other response formats
       return result.media_id_string || result.media_id || result.id;
     } catch (error) {
+      if (error instanceof XError) {
+        throw error;
+      }
       if (error instanceof Error) {
         throw new XError(
           `V2 media upload failed: ${error.message}`,
