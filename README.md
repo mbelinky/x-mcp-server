@@ -1,6 +1,6 @@
 # X MCP Server - Enhanced Edition
 
-[![npm version](https://badge.fury.io/js/@mbelinky%2Fx-mcp-server.svg)](https://www.npmjs.com/package/@mbelinky/x-mcp-server)
+[![npm version](https://img.shields.io/npm/v/@mbelinky/x-mcp-server)](https://www.npmjs.com/package/@mbelinky/x-mcp-server)
 
 An enhanced Model Context Protocol (MCP) server for X that adds OAuth 2.0 support, v2 API media uploads, and comprehensive rate limiting to the original implementation.
 
@@ -103,7 +103,7 @@ This server supports two authentication methods. Choose based on your needs:
    ```bash
    # Clone this repository first
    git clone https://github.com/mbelinky/x-mcp-server.git
-   cd x-mcp-server/twitter-mcp
+   cd x-mcp-server
    npm install
    
    # Run the OAuth2 setup script
@@ -174,7 +174,7 @@ This server supports two authentication methods. Choose based on your needs:
 2. **Install from Source**:
    ```bash
    git clone https://github.com/mbelinky/x-mcp-server.git
-   cd x-mcp-server/twitter-mcp
+   cd x-mcp-server
    npm install
    npm run build
    ```
@@ -215,6 +215,41 @@ claude mcp add twitter-mcp "npx" "-y" "@mbelinky/x-mcp-server" --scope user \
   --env "OAUTH2_CLIENT_SECRET=your_client_secret" \
   --env "OAUTH2_ACCESS_TOKEN=your_access_token" \
   --env "OAUTH2_REFRESH_TOKEN=your_refresh_token"
+```
+
+### For OpenClaw
+
+OpenClaw can save this server as a third-party MCP definition for managed agent runs:
+
+```bash
+# OAuth 1.0a
+openclaw mcp add twitter-mcp \
+  --command npx \
+  --arg -y \
+  --arg @mbelinky/x-mcp-server \
+  --env API_KEY=your_api_key \
+  --env API_SECRET_KEY=your_secret_key \
+  --env ACCESS_TOKEN=your_access_token \
+  --env ACCESS_TOKEN_SECRET=your_access_token_secret
+
+# Verify the saved definition and live tool surface
+openclaw mcp status --verbose
+openclaw mcp probe twitter-mcp --json
+```
+
+For OAuth 2.0, use the same command and replace the environment variables with
+`AUTH_TYPE=oauth2`, `OAUTH2_CLIENT_ID`, `OAUTH2_CLIENT_SECRET`,
+`OAUTH2_ACCESS_TOKEN`, and `OAUTH2_REFRESH_TOKEN`.
+
+This MCP server stays focused on direct X API posting, search, deletion, and
+media upload. OpenClaw users who also need approval-gated TweetClaw workflows
+for scraping tweets, searching tweet replies, follower export, user lookup,
+direct messages, monitors, webhooks, giveaway draws, or reviewed post/reply
+actions can install [TweetClaw](https://github.com/Xquik-dev/tweetclaw) as a
+separate plugin:
+
+```bash
+openclaw plugins install npm:@xquik/tweetclaw@1.6.31
 ```
 
 ## 🛠️ Available Tools
@@ -290,7 +325,7 @@ npm test -- --testPathPattern="unit"
 ### Setup
 ```bash
 git clone https://github.com/mbelinky/x-mcp-server.git
-cd x-mcp-server/twitter-mcp
+cd x-mcp-server
 npm install
 ```
 
