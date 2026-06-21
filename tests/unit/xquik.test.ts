@@ -40,6 +40,15 @@ describe('Xquik backend', () => {
     } satisfies Partial<XError>);
   });
 
+  it('should surface missing Xquik API keys as typed errors', async () => {
+    delete process.env.XQUIK_API_KEY;
+
+    await expect(searchTweetsWithXquik('agentic ai', 10)).rejects.toMatchObject({
+      code: 'authentication_failed',
+      message: 'XQUIK_API_KEY is required when X_MCP_SEARCH_BACKEND=xquik'
+    } satisfies Partial<XError>);
+  });
+
   it('should map Xquik rate limits to the existing rate limit path', async () => {
     process.env.XQUIK_API_KEY = 'test-key';
 

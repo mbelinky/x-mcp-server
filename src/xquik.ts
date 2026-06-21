@@ -91,7 +91,10 @@ function getBaseUrl(): string {
 function getApiKey(): string {
   const apiKey = process.env.XQUIK_API_KEY;
   if (!apiKey) {
-    throw new Error('XQUIK_API_KEY is required when X_MCP_SEARCH_BACKEND=xquik');
+    throw new XError(
+      'XQUIK_API_KEY is required when X_MCP_SEARCH_BACKEND=xquik',
+      'authentication_failed'
+    );
   }
   return apiKey;
 }
