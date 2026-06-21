@@ -1,4 +1,4 @@
-import { Tweet, XUser } from './types.js';
+import { Tweet, XError, XUser } from './types.js';
 
 const DEFAULT_XQUIK_BASE_URL = 'https://xquik.com/api/v1';
 const XQUIK_BACKEND_NAME = 'xquik';
@@ -108,6 +108,19 @@ async function readError(response: Response): Promise<string> {
   return response.statusText;
 }
 
+function getXquikErrorCode(status: number): string {
+  if (status === 401 || status === 403) {
+    return 'authentication_failed';
+  }
+  if (status === 402) {
+    return 'payment_required';
+  }
+  if (status === 429) {
+    return 'rate_limit_exceeded';
+  }
+  return 'xquik_search_failed';
+}
+
 export function useXquikSearchBackend(): boolean {
   return process.env.X_MCP_SEARCH_BACKEND === XQUIK_BACKEND_NAME;
 }
@@ -129,7 +142,11 @@ export async function searchTweetsWithXquik(
 
   if (!response.ok) {
     const message = await readError(response);
-    throw new Error(`Xquik search failed with HTTP ${response.status}: ${message}`);
+    throw new XError(
+      `Xquik search failed with HTTP ${response.status}: ${message}`,
+      getXquikErrorCode(response.status),
+      response.status
+    );
   }
 
   const body = await response.json() as XquikSearchBody;

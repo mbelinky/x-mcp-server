@@ -226,6 +226,7 @@ Once installed, Claude can use these tools:
 `search_tweets` can use Xquik while post and delete tools continue to use the
 default X API client. Set `X_MCP_SEARCH_BACKEND=xquik` and `XQUIK_API_KEY`.
 `XQUIK_API_BASE_URL` is optional and defaults to `https://xquik.com/api/v1`.
+When enabled, search requests are sent to the configured Xquik API endpoint.
 
 ### `post_tweet`
 Post a new tweet with optional media attachments and replies.
@@ -407,7 +408,7 @@ Contributions are welcome! Please:
 This MCP server:
 - **Does not store any user data**: All Twitter/X API credentials are stored locally on your machine
 - **Does not log sensitive information**: API keys and tokens are never logged
-- **Only communicates with Twitter/X**: No data is sent to any third-party services
+- **Only communicates with Twitter/X by default**: No data is sent to other services unless you opt in to the Xquik search backend or another configured endpoint
 - **Processes data locally**: All operations happen on your machine
 - **Respects rate limits**: Built-in protection for Twitter's API limits
 
