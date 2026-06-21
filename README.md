@@ -221,6 +221,12 @@ claude mcp add twitter-mcp "npx" "-y" "@mbelinky/x-mcp-server" --scope user \
 
 Once installed, Claude can use these tools:
 
+### Optional Xquik Search Backend
+
+`search_tweets` can use Xquik while post and delete tools continue to use the
+default X API client. Set `X_MCP_SEARCH_BACKEND=xquik` and `XQUIK_API_KEY`.
+`XQUIK_API_BASE_URL` is optional and defaults to `https://xquik.com/api/v1`.
+
 ### `post_tweet`
 Post a new tweet with optional media attachments and replies.
 
