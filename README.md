@@ -249,8 +249,25 @@ actions can install [TweetClaw](https://github.com/Xquik-dev/tweetclaw) as a
 separate plugin:
 
 ```bash
-openclaw plugins install npm:@xquik/tweetclaw@1.6.31
+openclaw plugins install clawhub:@xquik/tweetclaw
+
+# Configure an Xquik API key without placing its value in shell history
+openclaw config set plugins.entries.tweetclaw.config.apiKey "$XQUIK_API_KEY"
+
+# Keep the normal coding tools and allow both TweetClaw tools
+openclaw config set tools.alsoAllow '["explore", "tweetclaw"]'
+
+# Verify the installed runtime and registered tools
+openclaw plugins inspect tweetclaw --runtime --json
 ```
+
+TweetClaw can be installed before credentials are configured. Its free
+`explore` catalog remains available, while live API calls return setup
+guidance. Use `openclaw plugins install npm:@xquik/tweetclaw` only when the npm
+fallback is required.
+
+Xquik is an independent third-party service. Not affiliated with X Corp.
+"Twitter" and "X" are trademarks of X Corp.
 
 ## 🛠️ Available Tools
 
