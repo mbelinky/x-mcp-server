@@ -1,15 +1,6 @@
 import { jest } from '@jest/globals';
-import { createTwitterClient } from '../../src/auth/factory.js';
+import { createXClient } from '../../src/auth/factory.js';
 import type { Config } from '../../src/types.js';
-
-// Mock TwitterApi
-jest.mock('twitter-api-v2', () => ({
-  TwitterApi: jest.fn((config: any) => ({
-    mockConfig: config,
-    isOAuth1: typeof config === 'object' && config !== null && 'appKey' in config,
-    isOAuth2: typeof config === 'string'
-  }))
-}));
 
 describe('Auth Factory', () => {
   const originalDebug = process.env.DEBUG;
@@ -28,10 +19,10 @@ describe('Auth Factory', () => {
         authType: 'oauth1'
       };
 
-      const client = createTwitterClient(config) as any;
+      const client = createXClient(config);
       
-      expect(client.isOAuth1).toBe(true);
-      expect(client.mockConfig).toEqual({
+      expect(client.getActiveTokens()).toEqual({
+        type: 'oauth-1.0a',
         appKey: 'test-key',
         appSecret: 'test-secret',
         accessToken: 'test-token',
@@ -48,9 +39,9 @@ describe('Auth Factory', () => {
         authType: 'oauth1' // Make it explicit for type safety
       };
 
-      const client = createTwitterClient(config) as any;
+      const client = createXClient(config);
       
-      expect(client.isOAuth1).toBe(true);
+      expect(client.getActiveTokens().type).toBe('oauth-1.0a');
     });
 
     it('should throw error when OAuth 1.0a credentials are missing', () => {
@@ -60,7 +51,7 @@ describe('Auth Factory', () => {
         authType: 'oauth1'
       };
 
-      expect(() => createTwitterClient(config))
+      expect(() => createXClient(config))
         .toThrow('OAuth 1.0a requires all four credentials');
     });
   });
@@ -72,10 +63,12 @@ describe('Auth Factory', () => {
         oauth2AccessToken: 'oauth2-token-123'
       };
 
-      const client = createTwitterClient(config) as any;
+      const client = createXClient(config);
       
-      expect(client.isOAuth2).toBe(true);
-      expect(client.mockConfig).toBe('oauth2-token-123');
+      expect(client.getActiveTokens()).toEqual({
+        type: 'oauth2',
+        bearerToken: 'oauth2-token-123'
+      });
     });
 
     it('should throw error when OAuth 2.0 access token is missing', () => {
@@ -84,7 +77,7 @@ describe('Auth Factory', () => {
         // Missing oauth2AccessToken
       };
 
-      expect(() => createTwitterClient(config))
+      expect(() => createXClient(config))
         .toThrow('OAuth 2.0 access token is required');
     });
   });
@@ -102,9 +95,9 @@ describe('Auth Factory', () => {
         authType: 'oauth1'
       };
 
-      createTwitterClient(config);
+      createXClient(config);
       
-      expect(consoleSpy).toHaveBeenCalledWith('Initializing Twitter API with OAuth 1.0a');
+      expect(consoleSpy).toHaveBeenCalledWith('Initializing X API with OAuth 1.0a');
       consoleSpy.mockRestore();
     });
 
@@ -117,9 +110,9 @@ describe('Auth Factory', () => {
         oauth2AccessToken: 'oauth2-token-123'
       };
 
-      createTwitterClient(config);
+      createXClient(config);
       
-      expect(consoleSpy).toHaveBeenCalledWith('Initializing Twitter API with OAuth 2.0');
+      expect(consoleSpy).toHaveBeenCalledWith('Initializing X API with OAuth 2.0');
       consoleSpy.mockRestore();
     });
 
@@ -135,7 +128,7 @@ describe('Auth Factory', () => {
         authType: 'oauth1'
       };
 
-      createTwitterClient(config);
+      createXClient(config);
       
       expect(consoleSpy).not.toHaveBeenCalled();
       consoleSpy.mockRestore();

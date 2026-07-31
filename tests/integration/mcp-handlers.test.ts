@@ -1,36 +1,7 @@
 import { jest } from '@jest/globals';
-import { TwitterServer } from '../../src/index.js';
-import { TwitterError } from '../../src/types.js';
+import { XServer } from '../../src/index.js';
+import { XError } from '../../src/types.js';
 import type { Config } from '../../src/types.js';
-
-// Mock the Twitter API
-jest.mock('../../src/auth/factory.js', () => ({
-  createTwitterClient: jest.fn(() => ({
-    v1: {
-      uploadMedia: jest.fn(),
-    },
-    v2: {
-      tweet: jest.fn(),
-      search: jest.fn(),
-    },
-  })),
-}));
-
-// Mock the MCP SDK
-const mockServer = {
-  setRequestHandler: jest.fn(),
-  onerror: null,
-  close: jest.fn(),
-  connect: jest.fn()
-};
-
-jest.mock('@modelcontextprotocol/sdk/server/index.js', () => ({
-  Server: jest.fn(() => mockServer)
-}));
-
-jest.mock('@modelcontextprotocol/sdk/server/stdio.js', () => ({
-  StdioServerTransport: jest.fn()
-}));
 
 describe('MCP Handlers Integration', () => {
   const mockConfig: Config = {
@@ -41,14 +12,30 @@ describe('MCP Handlers Integration', () => {
     authType: 'oauth1'
   };
 
-  let twitterServer: TwitterServer;
+  let twitterServer: XServer;
+  let mockServer: any;
+  let mockXClient: any;
   let postTweetHandler: any;
   let searchTweetsHandler: any;
   let listToolsHandler: any;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    twitterServer = new TwitterServer(mockConfig);
+    mockServer = {
+      setRequestHandler: jest.fn(),
+      onerror: null,
+      close: jest.fn(),
+      connect: jest.fn()
+    };
+    mockXClient = {
+      postTweetWithMedia: jest.fn(),
+      searchTweets: jest.fn(),
+      deleteTweet: jest.fn()
+    };
+    twitterServer = new XServer(mockConfig, {
+      client: mockXClient,
+      server: mockServer
+    });
     
     // Extract handlers from the mock calls
     const setRequestHandlerCalls = mockServer.setRequestHandler.mock.calls;
@@ -56,9 +43,10 @@ describe('MCP Handlers Integration', () => {
     // Find the handlers
     for (const call of setRequestHandlerCalls) {
       const [schema, handler] = call;
-      if (schema.properties?.name?.const === 'list_tools') {
+      const method = schema.shape?.method?.value;
+      if (method === 'tools/list') {
         listToolsHandler = handler;
-      } else if (schema.properties?.name?.const === 'call_tool') {
+      } else if (method === 'tools/call') {
         // This will be the call tool handler
         postTweetHandler = handler;
         searchTweetsHandler = handler;
@@ -70,9 +58,10 @@ describe('MCP Handlers Integration', () => {
     it('should list available tools', async () => {
       const response = await listToolsHandler();
       
-      expect(response.tools).toHaveLength(2);
+      expect(response.tools).toHaveLength(3);
       expect(response.tools[0].name).toBe('post_tweet');
       expect(response.tools[1].name).toBe('search_tweets');
+      expect(response.tools[2].name).toBe('delete_tweet');
       
       // Check that post_tweet supports media
       const postTweetTool = response.tools[0];
@@ -108,7 +97,7 @@ describe('MCP Handlers Integration', () => {
       const response = await postTweetHandler(request);
       
       expect(response.content[0].text).toContain('Tweet posted successfully');
-      expect(response.content[0].text).toContain('123');
+      expect(response.content[0].text).toContain('https://x.com/i/web/status/123');
       expect(mockTwitterClient.postTweetWithMedia).toHaveBeenCalledWith(
         'Hello world',
         undefined,
@@ -167,10 +156,10 @@ describe('MCP Handlers Integration', () => {
       expect(mockTwitterClient.postTweetWithMedia).toHaveBeenCalledWith(
         'Tweet with media',
         undefined,
-        [{
-          data: Buffer.from('fake-image').toString('base64'),
+        [expect.objectContaining({
+          file_path: expect.stringMatching(/mcp-x-.*\.jpeg$/),
           media_type: 'image/jpeg'
-        }]
+        })]
       );
     });
 
@@ -192,7 +181,7 @@ describe('MCP Handlers Integration', () => {
     it('should handle Twitter API errors', async () => {
       const mockTwitterClient = (twitterServer as any).client;
       mockTwitterClient.postTweetWithMedia.mockRejectedValue(
-        new TwitterError('Rate limit exceeded', 'rate_limit_exceeded', 429)
+        new XError('Rate limit exceeded', 'rate_limit_exceeded', 429)
       );
 
       const request = {
