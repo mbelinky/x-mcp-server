@@ -26,15 +26,18 @@ export class XServer {
   private server: Server;
   private client: XClient;
 
-  constructor(config: Config) {
+  constructor(
+    config: Config,
+    dependencies: { client?: XClient; server?: Server } = {}
+  ) {
     // Validate config
     const result = ConfigSchema.safeParse(config);
     if (!result.success) {
       throw new Error(`Invalid configuration: ${result.error.message}`);
     }
 
-    this.client = new XClient(config);
-    this.server = new Server({
+    this.client = dependencies.client ?? new XClient(config);
+    this.server = dependencies.server ?? new Server({
       name: 'x-mcp',
       version: '1.0.0'
     }, {
@@ -215,7 +218,7 @@ export class XServer {
       return {
         content: [{
           type: 'text',
-          text: `Tweet posted successfully!\nURL: https://x.com/status/${tweet.id}`
+          text: `Tweet posted successfully!\nURL: https://x.com/i/web/status/${tweet.id}`
         }] as TextContent[]
       };
     } finally {
@@ -327,32 +330,25 @@ export class XServer {
   }
 }
 
-// Start the server
-dotenv.config();
+if (process.env.NODE_ENV !== 'test') {
+  dotenv.config();
 
-// OAuth configuration - supports both OAuth 1.0a and OAuth 2.0
-const AUTH_TYPE = process.env.AUTH_TYPE || 'oauth1';
-const OAUTH2_CLIENT_ID = process.env.OAUTH2_CLIENT_ID;
-const OAUTH2_CLIENT_SECRET = process.env.OAUTH2_CLIENT_SECRET;
-const OAUTH2_ACCESS_TOKEN = process.env.OAUTH2_ACCESS_TOKEN;
-const OAUTH2_REFRESH_TOKEN = process.env.OAUTH2_REFRESH_TOKEN;
-const OAUTH2_TOKEN_EXPIRES_AT = process.env.OAUTH2_TOKEN_EXPIRES_AT;
+  const config: Config = {
+    apiKey: process.env.API_KEY || '',
+    apiSecretKey: process.env.API_SECRET_KEY || '',
+    accessToken: process.env.ACCESS_TOKEN || '',
+    accessTokenSecret: process.env.ACCESS_TOKEN_SECRET || '',
+    authType: (process.env.AUTH_TYPE || 'oauth1') as 'oauth1' | 'oauth2',
+    oauth2ClientId: process.env.OAUTH2_CLIENT_ID,
+    oauth2ClientSecret: process.env.OAUTH2_CLIENT_SECRET,
+    oauth2AccessToken: process.env.OAUTH2_ACCESS_TOKEN,
+    oauth2RefreshToken: process.env.OAUTH2_REFRESH_TOKEN,
+    oauth2TokenExpiresAt: process.env.OAUTH2_TOKEN_EXPIRES_AT
+  };
 
-const config = {
-  apiKey: process.env.API_KEY || '',
-  apiSecretKey: process.env.API_SECRET_KEY || '',
-  accessToken: process.env.ACCESS_TOKEN || '',
-  accessTokenSecret: process.env.ACCESS_TOKEN_SECRET || '',
-  authType: AUTH_TYPE as 'oauth1' | 'oauth2',
-  oauth2ClientId: OAUTH2_CLIENT_ID,
-  oauth2ClientSecret: OAUTH2_CLIENT_SECRET,
-  oauth2AccessToken: OAUTH2_ACCESS_TOKEN,
-  oauth2RefreshToken: OAUTH2_REFRESH_TOKEN,
-  oauth2TokenExpiresAt: OAUTH2_TOKEN_EXPIRES_AT
-};
-
-const server = new XServer(config);
-server.start().catch(error => {
-  console.error('Failed to start server:', error);
-  process.exit(1);
-});
+  const server = new XServer(config);
+  server.start().catch(error => {
+    console.error('Failed to start server:', error);
+    process.exit(1);
+  });
+}

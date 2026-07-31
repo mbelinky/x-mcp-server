@@ -27,9 +27,9 @@ export class XClient {
     'media/upload': 60 * 1000 // 1 minute between uploads
   };
 
-  constructor(config: Config) {
+  constructor(config: Config, client?: TwitterApi) {
     this.config = config;
-    this.client = createXClient(config);
+    this.client = client ?? createXClient(config);
     
     // Initialize v2 media uploader for OAuth 2.0
     if (config.authType === 'oauth2' && config.oauth2AccessToken) {
@@ -86,7 +86,24 @@ export class XClient {
    */
   async uploadMedia(buffer: Buffer, mimeType: string): Promise<string> {
     try {
-      // Validate media size
+      const endpoint = 'media/upload';
+      await this.checkRateLimit(endpoint);
+      return await this.uploadMediaWithoutRateLimit(buffer, mimeType);
+    } catch (error) {
+      // Provide more helpful error messages for common issues
+      if (error instanceof Error && (error.message.includes('scope') || error.message.includes('403'))) {
+        throw new XError(
+          'Media upload failed: This might be a scope issue (needs media.write) or authentication problem.',
+          'media_upload_forbidden',
+          403
+        );
+      }
+      this.handleApiError(error);
+    }
+  }
+
+  private async uploadMediaWithoutRateLimit(buffer: Buffer, mimeType: string): Promise<string> {
+    try {
       if (buffer.length > MAX_MEDIA_FILE_SIZE) {
         throw new XError(
           `Media file too large. Maximum size is ${Math.round(MAX_MEDIA_FILE_SIZE / 1024 / 1024)}MB. Your file is ${Math.round(buffer.length / 1024 / 1024)}MB.`,
@@ -94,9 +111,6 @@ export class XClient {
           400
         );
       }
-
-      const endpoint = 'media/upload';
-      await this.checkRateLimit(endpoint);
 
       // Use v2 media upload for OAuth 2.0
       if (this.config.authType === 'oauth2' && this.v2MediaUploader) {
@@ -161,6 +175,7 @@ export class XClient {
       // Handle media uploads
       if (mediaItems && mediaItems.length > 0) {
         const mediaIds: string[] = [];
+        await this.checkRateLimit('media/upload');
         
         for (const item of mediaItems) {
           let buffer: Buffer;
@@ -196,20 +211,21 @@ export class XClient {
             }
             
             // Validate and decode base64 data
-            try {
-              buffer = Buffer.from(item.data, 'base64');
-              
-              // Quick validation - just check if buffer has content
-              if (buffer.length === 0) {
-                throw new Error('Empty buffer after base64 decode');
-              }
-            } catch (decodeError) {
+            const normalizedData = item.data.replace(/\s/g, '');
+            const isValidBase64 =
+              normalizedData.length > 0 &&
+              normalizedData.length % 4 === 0 &&
+              /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(normalizedData);
+
+            if (!isValidBase64) {
               throw new XError(
-                `Invalid base64 media data. Please ensure your media is properly base64 encoded.`,
+                'Invalid base64 media data. Please ensure your media is properly base64 encoded.',
                 'invalid_base64',
                 400
               );
             }
+
+            buffer = Buffer.from(normalizedData, 'base64');
           } else {
             throw new XError(
               'No media data provided. Either data or file_path must be specified.',
@@ -218,7 +234,7 @@ export class XClient {
             );
           }
           
-          const mediaId = await this.uploadMedia(buffer, item.media_type);
+          const mediaId = await this.uploadMediaWithoutRateLimit(buffer, item.media_type);
           mediaIds.push(mediaId);
         }
         

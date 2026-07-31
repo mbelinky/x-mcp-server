@@ -20,10 +20,11 @@
  * exceed daily quotas if run multiple times. Use sparingly!
  */
 
-import { TwitterClient } from '../../src/twitter-api.js';
+import { XClient } from '../../src/x-api.js';
 import type { Config } from '../../src/types.js';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 
 // Load environment variables from .env file
@@ -32,11 +33,20 @@ dotenv.config();
 // Test configuration
 const TEST_TIMEOUT = 180000; // 180 seconds per test (3 minutes)
 const RATE_LIMIT_DELAY = 60000; // 60 seconds between API calls for free tier (1 request per 15 min for lookups)
+const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
+const hasOAuth1Credentials = Boolean(
+  process.env.API_KEY &&
+  process.env.API_SECRET_KEY &&
+  process.env.ACCESS_TOKEN &&
+  process.env.ACCESS_TOKEN_SECRET
+);
+const hasOAuth2Credentials = Boolean(process.env.OAUTH2_ACCESS_TOKEN);
+const hasAnyCredentials = hasOAuth1Credentials || hasOAuth2Credentials;
 
 // Helper to create test image
 function createTestImage(): string {
   // Read the actual test image
-  const imagePath = path.join(__dirname, 'image.jpg');
+  const imagePath = path.join(currentDirectory, 'image.jpg');
   const imageBuffer = fs.readFileSync(imagePath);
   return imageBuffer.toString('base64');
 }
@@ -48,8 +58,8 @@ describe('End-to-End Twitter API Tests', () => {
   // Track posted tweets for cleanup
   const postedTweetIds: string[] = [];
   
-  let oauth1Client: TwitterClient | null = null;
-  let oauth2Client: TwitterClient | null = null;
+  let oauth1Client: XClient | null = null;
+  let oauth2Client: XClient | null = null;
 
   beforeAll(() => {
     // Initialize OAuth 1.0a client if credentials are available
@@ -62,7 +72,7 @@ describe('End-to-End Twitter API Tests', () => {
         accessTokenSecret: process.env.ACCESS_TOKEN_SECRET,
         authType: 'oauth1'
       };
-      oauth1Client = new TwitterClient(oauth1Config);
+      oauth1Client = new XClient(oauth1Config);
     }
 
     // Initialize OAuth 2.0 client if credentials are available
@@ -71,7 +81,7 @@ describe('End-to-End Twitter API Tests', () => {
         authType: 'oauth2',
         oauth2AccessToken: process.env.OAUTH2_ACCESS_TOKEN
       };
-      oauth2Client = new TwitterClient(oauth2Config);
+      oauth2Client = new XClient(oauth2Config);
     }
   });
 
@@ -95,13 +105,7 @@ describe('End-to-End Twitter API Tests', () => {
     }
   });
 
-  describe('OAuth 1.0a Tests', () => {
-    beforeEach(() => {
-      if (!oauth1Client) {
-        console.log('Skipping OAuth 1.0a tests - credentials not provided');
-      }
-    });
-
+  (hasOAuth1Credentials ? describe : describe.skip)('OAuth 1.0a Tests', () => {
     test('should post, verify, and delete text-only tweet', async () => {
       if (!oauth1Client) {
         console.log('Skipping test - OAuth 1.0a credentials not available');
@@ -180,13 +184,7 @@ describe('End-to-End Twitter API Tests', () => {
     }, TEST_TIMEOUT);
   });
 
-  describe('OAuth 2.0 Tests', () => {
-    beforeEach(() => {
-      if (!oauth2Client) {
-        console.log('Skipping OAuth 2.0 tests - credentials not provided');
-      }
-    });
-
+  (hasOAuth2Credentials ? describe : describe.skip)('OAuth 2.0 Tests', () => {
     test('should post, verify, and delete text-only tweet', async () => {
       const testText = `Test tweet from OAuth 2.0 - ${Date.now()}`;
       
@@ -254,13 +252,7 @@ describe('End-to-End Twitter API Tests', () => {
     }, TEST_TIMEOUT);
   });
 
-  describe('Cross-Authentication Compatibility', () => {
-    beforeEach(() => {
-      if (!oauth1Client || !oauth2Client) {
-        console.log('Skipping cross-auth tests - both OAuth sets required');
-      }
-    });
-
+  (hasOAuth1Credentials && hasOAuth2Credentials ? describe : describe.skip)('Cross-Authentication Compatibility', () => {
     test('should post with OAuth 1.0a and verify/delete with OAuth 2.0', async () => {
       const testText = `Cross-auth test (OAuth 1.0a→2.0) - ${Date.now()}`;
       
@@ -318,13 +310,7 @@ describe('End-to-End Twitter API Tests', () => {
     }, TEST_TIMEOUT);
   });
 
-  describe('Error Handling Tests', () => {
-    beforeEach(() => {
-      if (!oauth1Client && !oauth2Client) {
-        console.log('Skipping error handling tests - at least one OAuth set required');
-      }
-    });
-
+  (hasAnyCredentials ? describe : describe.skip)('Error Handling Tests', () => {
     test('should handle invalid tweet ID gracefully', async () => {
       const client = oauth1Client || oauth2Client!;
       

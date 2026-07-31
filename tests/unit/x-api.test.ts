@@ -1,22 +1,9 @@
 import { jest } from '@jest/globals';
-import { TwitterClient } from '../../src/twitter-api.js';
-import { TwitterError } from '../../src/types.js';
+import { XClient } from '../../src/x-api.js';
+import { XError } from '../../src/types.js';
 import type { Config } from '../../src/types.js';
 
-// Mock the auth factory
-jest.mock('../../src/auth/factory.js', () => ({
-  createTwitterClient: jest.fn(() => ({
-    v1: {
-      uploadMedia: jest.fn(),
-    },
-    v2: {
-      tweet: jest.fn(),
-      search: jest.fn(),
-    },
-  })),
-}));
-
-describe('TwitterClient', () => {
+describe('XClient', () => {
   const mockConfig: Config = {
     apiKey: 'test-key',
     apiSecretKey: 'test-secret',
@@ -25,13 +12,21 @@ describe('TwitterClient', () => {
     authType: 'oauth1' as const,
   };
 
-  let twitterClient: TwitterClient;
+  let twitterClient: XClient;
   let mockTwitterApi: any;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    twitterClient = new TwitterClient(mockConfig);
-    mockTwitterApi = (twitterClient as any).client;
+    mockTwitterApi = {
+      v1: {
+        uploadMedia: jest.fn(),
+      },
+      v2: {
+        tweet: jest.fn(),
+        search: jest.fn(),
+      },
+    };
+    twitterClient = new XClient(mockConfig, mockTwitterApi);
   });
 
   describe('postTweet', () => {
@@ -90,7 +85,7 @@ describe('TwitterClient', () => {
 
       await expect(twitterClient.uploadMedia(largeBuffer, 'image/jpeg'))
         .rejects
-        .toThrow(TwitterError);
+        .toThrow(XError);
     });
 
     it('should provide helpful error for scope issues', async () => {
@@ -229,7 +224,7 @@ describe('TwitterClient', () => {
       // Second tweet immediately should fail
       await expect(twitterClient.postTweet('Second tweet'))
         .rejects
-        .toThrow('Rate limit exceeded');
+        .toThrow('Rate limit:');
     });
   });
 });
