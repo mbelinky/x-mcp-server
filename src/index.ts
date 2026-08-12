@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { searchTweetsWithXquik, useXquikSearchBackend } from './xquik.js';
 
 export class XServer {
   private server: Server;
@@ -245,10 +246,9 @@ export class XServer {
       );
     }
 
-    const { tweets, users } = await this.client.searchTweets(
-      result.data.query,
-      result.data.count
-    );
+    const { tweets, users } = useXquikSearchBackend()
+      ? await searchTweetsWithXquik(result.data.query, result.data.count)
+      : await this.client.searchTweets(result.data.query, result.data.count);
 
     const formattedResponse = ResponseFormatter.formatSearchResponse(
       result.data.query,
