@@ -409,10 +409,12 @@ This MCP server:
 - **Does not store any user data**: All Twitter/X API credentials are stored locally on your machine
 - **Does not log sensitive information**: API keys and tokens are never logged
 - **Only communicates with Twitter/X by default**: Xquik search is opt-in and sends search queries to the configured Xquik API endpoint
-- **Processes data locally**: All operations happen on your machine
+- **Processes data locally after retrieval**: The MCP server handles responses on your machine
 - **Respects rate limits**: Built-in protection for Twitter's API limits
 
-Your tweets, searches, and media remain private between you and Twitter/X.
+With the default backend, requests go directly to Twitter/X. When Xquik search
+is enabled, search queries and results pass through the configured Xquik API
+endpoint. The MCP server does not persist that data.
 
 ## 📧 Support
 
